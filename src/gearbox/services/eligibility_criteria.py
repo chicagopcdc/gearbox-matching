@@ -54,32 +54,12 @@ async def get_eligibility_criteria_set(session, id: int=None):
         for echc in results:
             if echc.active == True:
                 the_id = echc.id
-                value_id = echc.value_id
                 fieldId = echc.criterion_id
-                the_value = echc.value
-                operator = the_value.operator
-                render_type = echc.criterion.input_type.render_type
-                if render_type in ['radio','select','picklist']:
-                    fieldValue = value_id
-                elif render_type in ['age']:
-                    if qc.is_number(the_value.value_string):
-                        unit = the_value.unit.name
-                        if unit == 'months':
-                            fieldValue = round(eval(the_value.value_string)/12.0)
-                        elif unit == 'days':
-                            fieldValue = round(eval(the_value.value_string)/365.0)
-                        # default to no conversion (years) for age
-                        else:
-                            fieldValue = eval(the_value.value_string)
-                    else:
-                        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Invalid value for age for echc id: {echc.id} value: {the_value.value_string}")
-                else:
-                    fieldValue = eval(the_value.value_string)
+                fieldValueId = echc.value_id
                 f = {
                     'id': the_id,
                     'fieldId': fieldId,
-                    'fieldValue': fieldValue,
-                    'operator': operator
+                    'fieldValueId': fieldValueId
                 }
                 eligibility_criteria.append(f)
     else:
