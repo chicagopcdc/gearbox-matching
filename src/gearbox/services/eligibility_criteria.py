@@ -1,5 +1,5 @@
 from gearbox import config
-from gearboxdatamodel.crud import eligibility_criteria_crud, el_criteria_has_criterion_crud
+from gearboxdatamodel.crud import eligibility_criteria_crud
 from gearboxdatamodel.schemas import EligibilityCriteriaCreate, EligibilityCriteriaSearchResults, EligibilityCriteria as EligibilityCriteriaSchema
 from sqlalchemy.ext.asyncio import AsyncSession as Session
 from fastapi import HTTPException, Request

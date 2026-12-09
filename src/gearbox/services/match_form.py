@@ -40,21 +40,23 @@ def update_dict(d, critlookup):
                         update_dict(d[key][i], critlookup)
     return d
 
-# This function finds all mutually exclusive picklist values
-# which are indicated in the match_form for the front end picklist logic.
+# This function finds mutually exclusive picklist values, which are indicated
+# in the match_form for the front end picklist logic. Pairing only happens
+# between values of the SAME criterion: a value "-NOT-X" is exclusive with "X".
 def get_mutually_exclusive_values(form_info: list):
-    picklist_values={}
+    picklist_values = {}
     for display_rules in form_info:
-        if display_rules.criterion.active == True:
-            if display_rules.criterion.input_type.render_type == 'picklist':
-                for val in display_rules.criterion.values:
-                    picklist_values[val.value.id] = {"value_string": val.value.value_string}
-    for id, value in picklist_values.items():
-        for ex_id, ex_value in picklist_values.items():
-            if ex_value["value_string"] in value["value_string"] and ex_value["value_string"] != value["value_string"]:
-                picklist_values[id].update({"ex_id": ex_id})
-                picklist_values[ex_id].update({"ex_id":id})
-
+        criterion = display_rules.criterion
+        if criterion.active and criterion.input_type.render_type == 'picklist':
+            by_text = {}
+            for val in criterion.values:
+                by_text[(val.value.description or '').strip()] = val.value.id
+            for text, value_id in by_text.items():
+                if text.startswith('-NOT-'):
+                    partner_id = by_text.get(text[len('-NOT-'):].strip())
+                    if partner_id is not None:
+                        picklist_values[value_id] = partner_id
+                        picklist_values[partner_id] = value_id
     return picklist_values
 
 
@@ -74,18 +76,18 @@ async def get_match_form(session:Session)-> MatchForm:
 
 
     for display_rules in form_info:
-        if display_rules.criterion.active == True:
-            criterion_dict = {}
-            for ctag in display_rules.criterion.tags:
-                g = {
-                    'id': ctag.tag.id,
-                    'name': ctag.tag.code
-                }
-                G.append(g)
-                # get unique groups 
-                G = list({v['id']:v for v in G}.values())
-                G = sorted(G, key = lambda i: i['id'])
+        criterion_dict = {}
+        for ctag in display_rules.criterion.tags:
+            g = {
+                'id': ctag.tag.id,
+                'name': ctag.tag.code
+            }
+            G.append(g)
+            # get unique groups 
+            G = list({v['id']:v for v in G}.values())
+            G = sorted(G, key = lambda i: i['id'])
 
+        if display_rules.criterion.active == True:
             if display_rules.active:
                 criterion_dict = {'id': display_rules.criterion_id}
                 for ctag in display_rules.criterion.tags:
@@ -120,10 +122,11 @@ async def get_match_form(session:Session)-> MatchForm:
                                 o.update({'label':chvalue.value.description})
                                 if display_rules.criterion.input_type.render_type == 'picklist':
                                     # check -Not- and add negative_picklist_option...
-                                    npo = True if chvalue.value.description.startswith('-NOT-') else False
+                                    npo = (chvalue.value.description or '').startswith('-NOT-')
                                     o.update({'negative_picklist_option':npo})
-                                    if picklist_mutually_exclusive_values.get(chvalue.value.id):
-                                        o.update({'exclusive_rule_id': picklist_mutually_exclusive_values.get(chvalue.value.id).get("ex_id")})
+                                    ex_id = picklist_mutually_exclusive_values.get(chvalue.value.id)
+                                    if ex_id is not None:
+                                        o.update({'exclusive_rule_id': ex_id})
                                 options.append(o)
                         if display_rules.criterion.input_type.render_type == 'radio':
                             chvalues = [x for x in display_rules.criterion.values]
@@ -138,9 +141,10 @@ async def get_match_form(session:Session)-> MatchForm:
                     if len(options) > 0:
                         options = sorted(options, key=lambda d: d['value'])
                         # move unknown or not sure to end of the option list
-                        for o in options:
-                            if o['label'].upper() in ['UNKNOWN','NOT SURE']:
-                                options.append(options.pop(options.index(o)))
+                        options = (
+                            [o for o in options if (o['label'] or '').upper() not in ['UNKNOWN','NOT SURE']]
+                            + [o for o in options if (o['label'] or '').upper() in ['UNKNOWN','NOT SURE']]
+                        )
 
                         criterion_dict.update({'options': options})
 

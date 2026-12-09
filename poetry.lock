@@ -1442,8 +1442,8 @@ SQLAlchemy = ">=2.0.43,<3.0"
 [package.source]
 type = "git"
 url = "https://github.com/chicagopcdc/gearboxDataModel"
-reference = "0.3.0"
-resolved_reference = "f3d839e7a0342fe8d8cc61dd0353912bee89f682"
+reference = "0.3.1"
+resolved_reference = "2ae3cd6dc8166cbdce9007dfe81e56bf65a511bd"
 
 [[package]]
 name = "gen3"
