@@ -64,7 +64,7 @@ async def get_token_claims(token):
         # NOTE: token can be None if no Authorization header was provided, we expect
         #       this to cause a downstream exception since it is invalid
         # access_token returns a getter function which is then called with 'token'
-        token_claims = await access_token("openid", "user", audience="openid", issuer=issuer, allowed_issuers=allowed_issuers, purpose="access", force_issuer=config.FORCE_ISSUER)(token)
+        token_claims = await access_token("openid", "user", audience=config.TOKEN_AUDIENCE, issuer=issuer, allowed_issuers=allowed_issuers, purpose="access", force_issuer=config.FORCE_ISSUER)(token)
 
     except Exception as exc:
         logger.error(exc, exc_info=True)

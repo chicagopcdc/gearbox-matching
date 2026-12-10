@@ -111,6 +111,8 @@ ADMIN_LOGINS = config("ADMIN_LOGINS", cast=CommaSeparatedLogins, default=[])
 # localhost URL http://fence-service/,https://localhost/user, while USER_API should contain
 # the new issuer http://fence-service/
 FORCE_ISSUER = config("FORCE_ISSUER", default=None)
+# expected `aud` claim of fence access tokens (authutils >= 8 validates it)
+TOKEN_AUDIENCE = config("TOKEN_AUDIENCE", default="gen3")
 USER_API = config("USER_API", cast=str, default="")
 ALLOWED_ISSUERS = set(config("ALLOWED_ISSUERS", cast=CommaSeparatedStrings, default=""))
 
