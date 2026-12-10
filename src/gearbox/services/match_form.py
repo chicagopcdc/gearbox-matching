@@ -23,7 +23,6 @@ async def build_match_form(session: Session, request: Request, save: bool):
         if not config.BYPASS_S3:
             params = [{'Content-Type':'application/json'}]
             bucket_utils.put_object(request, bucket_name, config.S3_BUCKET_MATCH_FORM_KEY_NAME, config.S3_PUT_OBJECT_EXPIRES, params, match_form)
-
     return match_form
 
 def update_dict(d, critlookup):
@@ -41,6 +40,26 @@ def update_dict(d, critlookup):
                         update_dict(d[key][i], critlookup)
     return d
 
+# This function finds mutually exclusive picklist values, which are indicated
+# in the match_form for the front end picklist logic. Pairing only happens
+# between values of the SAME criterion: a value "-NOT-X" is exclusive with "X".
+def get_mutually_exclusive_values(form_info: list):
+    picklist_values = {}
+    for display_rules in form_info:
+        criterion = display_rules.criterion
+        if criterion.active and criterion.input_type.render_type == 'picklist':
+            by_text = {}
+            for val in criterion.values:
+                by_text[(val.value.description or '').strip()] = val.value.id
+            for text, value_id in by_text.items():
+                if text.startswith('-NOT-'):
+                    partner_id = by_text.get(text[len('-NOT-'):].strip())
+                    if partner_id is not None:
+                        picklist_values[value_id] = partner_id
+                        picklist_values[partner_id] = value_id
+    return picklist_values
+
+
 async def get_match_form(session:Session)-> MatchForm:
 
     """
@@ -49,9 +68,12 @@ async def get_match_form(session:Session)-> MatchForm:
     """
 
     form_info = await get_form_info(session)
+    picklist_mutually_exclusive_values = get_mutually_exclusive_values(form_info)
 
     G = []
     F = []
+
+
 
     for display_rules in form_info:
         criterion_dict = {}
@@ -65,112 +87,121 @@ async def get_match_form(session:Session)-> MatchForm:
             G = list({v['id']:v for v in G}.values())
             G = sorted(G, key = lambda i: i['id'])
 
-        if display_rules.active:
-            criterion_dict = {'id': display_rules.criterion_id}
-            for ctag in display_rules.criterion.tags:
-                if ctag.tag.type == 'form':
-                    criterion_dict.update({'groupId': ctag.tag.id})
-            if display_rules.criterion.active:
-                code = display_rules.criterion.code
-                criterion_dict.update({'name': code})
-                if code in bounds.keys():
-                    criterion_dict.update(bounds[code])
+        if display_rules.criterion.active == True:
+            if display_rules.active:
+                criterion_dict = {'id': display_rules.criterion_id}
+                for ctag in display_rules.criterion.tags:
+                    if ctag.tag.type == 'form':
+                        criterion_dict.update({'groupId': ctag.tag.id})
+                if display_rules.criterion.active:
+                    code = display_rules.criterion.code
+                    criterion_dict.update({'name': code})
+                    if code in bounds.keys():
+                        criterion_dict.update(bounds[code])
 
-                criterion_dict.update({'label':display_rules.criterion.description})
-                criterion_dict.update({'type':display_rules.criterion.input_type.render_type})
+                    criterion_dict.update({'label':display_rules.criterion.description})
+                    criterion_dict.update({'type':display_rules.criterion.input_type.render_type})
 
-                if display_rules.criterion.input_type.data_type.upper() == 'INTEGER':
-                    criterion_dict.update({'min' : 0})
-                if display_rules.criterion.input_type.data_type.upper() == 'FLOAT':
-                    criterion_dict.update({'min' : float(0.0)})
-                    criterion_dict.update({'step' : float(0.1)})
-                if display_rules.criterion.input_type.data_type.upper() == 'PERCENTAGE':
-                    criterion_dict.update({'min' : float(0.0)})
-                    criterion_dict.update({'max' : float(100.0)})
-                    criterion_dict.update({'step' : float(0.1)})
+                    if display_rules.criterion.input_type.data_type.upper() == 'INTEGER':
+                        criterion_dict.update({'min' : 0})
+                    if display_rules.criterion.input_type.data_type.upper() == 'FLOAT':
+                        criterion_dict.update({'min' : float(0.0)})
+                        criterion_dict.update({'step' : float(0.1)})
+                    if display_rules.criterion.input_type.data_type.upper() == 'PERCENTAGE':
+                        criterion_dict.update({'min' : float(0.0)})
+                        criterion_dict.update({'max' : float(100.0)})
+                        criterion_dict.update({'step' : float(0.1)})
 
-                options = []
-                if len(display_rules.criterion.values) > 1:
-                    if display_rules.criterion.input_type.render_type == 'select':
-                        criterion_dict.update({'placeholder': 'Select'})
-                        chvalues = [x for x in display_rules.criterion.values]
-                        for chvalue in chvalues:
-                            o = {'value': chvalue.value.id}
-                            o.update({'label':chvalue.value.description})
-                            options.append(o)
-                    if display_rules.criterion.input_type.render_type == 'radio':
-                        chvalues = [x for x in display_rules.criterion.values]
-                        for chvalue in chvalues:
-                            o = {'value': chvalue.value.id}
-                            o.update({'label': chvalue.value.value_string})
-                            o.update({'description': ""})
-                            options.append(o)
+                    options = []
+                    if len(display_rules.criterion.values) > 1:
+                        if display_rules.criterion.input_type.render_type == 'select' or display_rules.criterion.input_type.render_type == 'picklist':
+                            criterion_dict.update({'placeholder': 'Select'})
+                            chvalues = [x for x in display_rules.criterion.values]
+                            for chvalue in chvalues:
+                                o = {'value': chvalue.value.id}
+                                o.update({'label':chvalue.value.description})
+                                if display_rules.criterion.input_type.render_type == 'picklist':
+                                    # check -Not- and add negative_picklist_option...
+                                    npo = (chvalue.value.description or '').startswith('-NOT-')
+                                    o.update({'negative_picklist_option':npo})
+                                    ex_id = picklist_mutually_exclusive_values.get(chvalue.value.id)
+                                    if ex_id is not None:
+                                        o.update({'exclusive_rule_id': ex_id})
+                                options.append(o)
+                        if display_rules.criterion.input_type.render_type == 'radio':
+                            chvalues = [x for x in display_rules.criterion.values]
+                            for chvalue in chvalues:
+                                o = {'value': chvalue.value.id}
+                                o.update({'label': chvalue.value.value_string})
+                                o.update({'description': ""})
+                                options.append(o)
 
 
 
-                if len(options) > 0:
-                    options = sorted(options, key=lambda d: d['value'])
-                    # move unknown or not sure to end of the option list
-                    for o in options:
-                        if o['label'].upper() in ['UNKNOWN','NOT SURE']:
-                            options.append(options.pop(options.index(o)))
+                    if len(options) > 0:
+                        options = sorted(options, key=lambda d: d['value'])
+                        # move unknown or not sure to end of the option list
+                        options = (
+                            [o for o in options if (o['label'] or '').upper() not in ['UNKNOWN','NOT SURE']]
+                            + [o for o in options if (o['label'] or '').upper() in ['UNKNOWN','NOT SURE']]
+                        )
 
-                    criterion_dict.update({'options': options})
+                        criterion_dict.update({'options': options})
 
-                # Get paths from triggered bys
-                pathlist = []
-                critlookup = {}
-                path_tree = None
-                triggered_bys = [x for x in display_rules.triggered_bys]
-                for tb in triggered_bys:
-                    if tb.active:
-                        tb_value = ''
-                        if (tb.path):
-                            pathlist.append(tb.path)
-                        # MODIFY TO tb.value.is_numeric
-                        if tb.value.is_numeric:
-                            try:
-                                tb_value = float(tb.value.value_string)
-                            except ValueError:
-                                logger.error(f"Value {tb.value.value_string} cannot be converted to number") 
+                    # Get paths from triggered bys
+                    pathlist = []
+                    critlookup = {}
+                    path_tree = None
+                    triggered_bys = [x for x in display_rules.triggered_bys]
+                    for tb in triggered_bys:
+                        if tb.active:
+                            tb_value = ''
+                            if (tb.path):
+                                pathlist.append(tb.path)
+                            # MODIFY TO tb.value.is_numeric
+                            if tb.value.is_numeric:
+                                try:
+                                    tb_value = float(tb.value.value_string)
+                                except ValueError:
+                                    logger.error(f"Value {tb.value.value_string} cannot be converted to number") 
+                            else:
+                                tb_value = tb.value.id
+
+                            critdict = {
+                                "id": tb.criterion.id,
+                                "value": tb_value,
+                                "valueId": tb.value.id,
+                                "operator": tb.value.operator
+                            }
+                            critlookup[tb.id] = critdict
+
+                    if len(pathlist) == 2 or len(critlookup) == 1 or len(critlookup) == 2:
+                        critlist = []
+                        for crit_key in critlookup:
+                            if critlookup[crit_key]:
+                                critlist.append(critlookup[crit_key])
+
+
+                        m = re.search("OR", str(pathlist))
+                        if m and len(pathlist) == 1:
+                            path_tree = {
+                                "operator": "OR",
+                                "criteria": critlist 
+                            }
                         else:
-                            tb_value = tb.value.id
+                            path_tree = {
+                                "operator": "AND",
+                                "criteria": critlist 
+                            }
 
-                        critdict = {
-                            "id": tb.criterion.id,
-                            "value": tb_value,
-                            "valueId": tb.value.id,
-                            "operator": tb.value.operator
-                        }
-                        critlookup[tb.id] = critdict
+                    elif (pathlist):
+                        path_tree = get_tree(pathlist, suppress_header=True)
+                        path_tree = update_dict(path_tree, critlookup)
 
-                if len(pathlist) == 2 or len(critlookup) == 1 or len(critlookup) == 2:
-                    critlist = []
-                    for crit_key in critlookup:
-                        if critlookup[crit_key]:
-                            critlist.append(critlookup[crit_key])
+                    if path_tree:
+                        criterion_dict.update({'showIf':path_tree})
 
-
-                    m = re.search("OR", str(pathlist))
-                    if m and len(pathlist) == 1:
-                        path_tree = {
-                            "operator": "OR",
-                            "criteria": critlist 
-                        }
-                    else:
-                        path_tree = {
-                            "operator": "AND",
-                            "criteria": critlist 
-                        }
-
-                elif (pathlist):
-                    path_tree = get_tree(pathlist, suppress_header=True)
-                    path_tree = update_dict(path_tree, critlookup)
-
-                if path_tree:
-                    criterion_dict.update({'showIf':path_tree})
-
-            F.append(criterion_dict)
+                F.append(criterion_dict)
 
         match_form = {"groups": G, "fields": F}
 
