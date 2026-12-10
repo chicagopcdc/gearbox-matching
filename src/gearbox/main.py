@@ -114,7 +114,7 @@ def get_app():
         title="Framework Services Object Management Service",
         version=version("gearbox"),
         debug=config.DEBUG,
-        openapi_prefix=config.URL_PREFIX,
+        root_path=config.URL_PREFIX,
         lifespan=lifespan,
     )
     app.add_middleware(ClientDisconnectMiddleware)
