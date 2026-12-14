@@ -56,10 +56,27 @@ async def get_eligibility_criteria_set(session, id: int=None):
                 the_id = echc.id
                 fieldId = echc.criterion_id
                 fieldValueId = echc.value_id
+                fieldValueOperator = echc.value.operator
+                if echc.criterion.input_type.render_type == 'age':
+                    if qc.is_number(echc.value.value_string):
+                        if echc.value.unit.name == 'months':
+                            fieldValue = str(round(eval(echc.value.value_string)/12.0))
+                        elif echc.value.unit.name == 'days':
+                            fieldValue = str(round(eval(echc.value.value_string)/365.0))
+                        else:
+                            fieldValue = echc.value.value_string
+                    else:
+                        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Invalid value for age for echc id: {echc.id} value: {echc.value.value_string}")
+                else:
+                    fieldValue = echc.value.value_string
+
                 f = {
                     'id': the_id,
                     'fieldId': fieldId,
-                    'fieldValueId': fieldValueId
+                    'fieldValueId': fieldValueId,
+                    'fieldValue': fieldValue,
+                    'operator': fieldValueOperator,
+                    'discrete': True if echc.criterion.values else False
                 }
                 eligibility_criteria.append(f)
     else:
