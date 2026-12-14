@@ -114,9 +114,11 @@ def get_app():
         title="Framework Services Object Management Service",
         version=version("gearbox"),
         debug=config.DEBUG,
-        openapi_prefix=config.URL_PREFIX,
         lifespan=lifespan,
     )
+    # FastAPI deprecated the root_path constructor argument; setting the
+    # attribute is equivalent and keeps the deployment config unchanged.
+    app.root_path = config.URL_PREFIX
     app.add_middleware(ClientDisconnectMiddleware)
     return app
 
