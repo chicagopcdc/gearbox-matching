@@ -51,7 +51,7 @@ psycopg2-binary = "<3"
 # NOTE: this rev controls BOTH the installed Python package and the alembic
 # migrations fetched by build.py.  Keep them in sync — bumping the rev here
 # will update the migration history on the next `python build.py` run.
-gearboxdatamodel = { git = "https://github.com/chicagopcdc/gearboxDataModel", rev = "a5738055bda18cbe0bdc71a910e29b8de22598f8" }  # TODO: switch to the release tag (0.5.0) once gearboxDataModel#33 is released
+gearboxdatamodel = { git = "https://github.com/chicagopcdc/gearboxDataModel", rev = "0.5.0" }
 greenlet = "^3.2.4"
 pycryptodome = ">=3.23.0"
 
