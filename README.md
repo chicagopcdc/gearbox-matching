@@ -7,6 +7,12 @@ The server is built with [FastAPI](https://fastapi.tiangolo.com/) and packaged w
 
 [View API Documentation](http://petstore.swagger.io/?url=https://raw.githubusercontent.com/uc-cdis/metadata-service/master/docs/openapi.yaml)
 
+> **Deployments:** the database migrations are applied by the **gearbox-middleware** image (its
+> `gearbox-db-migrate` init container), not by this service, so this service can be deployed or removed
+> independently of the schema. The `migrations/` fetched here (and the `alembic` commands below) are for local
+> development and the test suite. `migrations/env.py` comes from `gearboxDataModel` and no longer imports this
+> package.
+
 ## Installation
 
 Install required software:
