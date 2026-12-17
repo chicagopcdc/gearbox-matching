@@ -1512,8 +1512,8 @@ starlette = ">=1.3.1,<2.0"
 [package.source]
 type = "git"
 url = "https://github.com/chicagopcdc/gearboxDataModel"
-reference = "0.4.0"
-resolved_reference = "b67eeacc06bba3024e46787b9b558b9c526c252f"
+reference = "a5738055bda18cbe0bdc71a910e29b8de22598f8"
+resolved_reference = "a5738055bda18cbe0bdc71a910e29b8de22598f8"
 
 [[package]]
 name = "gen3"
@@ -4756,4 +4756,4 @@ type = ["pytest-mypy (>=1.0.1) ; platform_python_implementation != \"PyPy\""]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13,<4.0.0"
-content-hash = "886918b6bd538254c2d6b01fa3173a7c216704cfe7a3dd3183bff6a1328a36c3"
+content-hash = "76621d16b677e60b8a3204888515117b0f931d5ff1fc19939dba756fac0cf728"
