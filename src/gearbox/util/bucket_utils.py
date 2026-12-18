@@ -2,6 +2,7 @@ from datetime import datetime
 import uuid
 from typing import List
 
+from boto3 import client as boto3_client
 from fastapi import HTTPException
 import requests
 from gearboxdatamodel.util import status
@@ -76,74 +77,81 @@ def get_object(request, bucket_name, key_name, expires, boto_params=[], method=N
             )
 
 
+def _copy(s3, source_bucket, source_key, dest_bucket, dest_key=None, version_id=None):
+    copy_source = {"Bucket": source_bucket, "Key": source_key}
+    if version_id:
+        copy_source["VersionId"] = version_id
+    s3.copy_object(Bucket=dest_bucket, Key=dest_key or source_key, CopySource=copy_source)
+
+
 def promote_object_to_prod(
     request,
     source_bucket: str,
     source_keys: List[str],
     dest_bucket: str,
-    prod_role_arn: str
+    prod_role_arn: str,
+    actor: str = "unknown",
 ):
     """
-    Copies an object from a staging S3 bucket to a production S3 bucket
+    Copies objects from a staging S3 bucket to a production S3 bucket
     using cross-account role assumption.
+
+    The staging version of every key is read first and the copy is pinned to
+    that exact version, so a save in staging while the promotion runs cannot
+    leak into prod or mix versions. The current prod objects are backed up
+    under _deploy_backups/<deploy_id>/ and restored if a copy fails.
+
+    Returns {"deploy_id": ..., "source_versions": {key: version_id}}.
     """
+    deploy_id = f"{datetime.utcnow().isoformat()}-{uuid.uuid4()}"
+    backup_prefix = f"_deploy_backups/{deploy_id}"
     try:
         sts = request.app.boto_manager.assume_role(prod_role_arn, role_session_name="staging-promote")["Credentials"]
+        prod_s3 = boto3_client(
+            "s3",
+            aws_access_key_id=sts["AccessKeyId"],
+            aws_secret_access_key=sts["SecretAccessKey"],
+            aws_session_token=sts["SessionToken"],
+        )
 
-        config = {}
-        config["aws_access_key_id"] = sts["AccessKeyId"]
-        config["aws_secret_access_key"] = sts["SecretAccessKey"]
-        config["aws_session_token"] = sts["SessionToken"]
-
-        deploy_id = f"{datetime.utcnow().isoformat()}-{uuid.uuid4()}"
-        backup_prefix = f"_deploy_backups/{deploy_id}"
-
-        # Check source keys using the app's own credentials (no config/STS override)
-        request.app.boto_manager.assert_keys_exist(source_bucket, source_keys)
-
-        # backup using the prod role creds (config)
+        # Read the staging versions with the app's own credentials. head_object
+        # also fails if a key is missing, before anything in prod is touched.
+        source_versions = {}
         for key in source_keys:
-            request.app.boto_manager.copy_object_between_s3(
-                source_bucket=dest_bucket,
-                source_key=key,
-                dest_bucket=dest_bucket,
-                config=config,
-                dest_key=f"{backup_prefix}/{key}"
-            )
+            head = request.app.boto_manager.s3_client.head_object(Bucket=source_bucket, Key=key)
+            source_versions[key] = head.get("VersionId")
+
+        logger.info(
+            f"PROD_PROMOTION start deploy_id={deploy_id} actor={actor} "
+            f"source={source_bucket} dest={dest_bucket} versions={source_versions}"
+        )
+
+        # backup the current prod objects
+        for key in source_keys:
+            _copy(prod_s3, dest_bucket, key, dest_bucket, dest_key=f"{backup_prefix}/{key}")
 
         try:
             for key in source_keys:
-                request.app.boto_manager.copy_object_between_s3(
-                    source_bucket=source_bucket,
-                    source_key=key,
-                    dest_bucket=dest_bucket,
-                    config=config
-                )
-
+                _copy(prod_s3, source_bucket, key, dest_bucket, version_id=source_versions[key])
         except Exception:
-            # Rollback
+            logger.error(f"PROD_PROMOTION failed deploy_id={deploy_id} actor={actor}, restoring backup")
             for key in source_keys:
-                request.app.boto_manager.copy_object_between_s3(
-                    source_bucket=dest_bucket,
-                    source_key=f"{backup_prefix}/{key}",
-                    dest_bucket=dest_bucket,
-                    config=config,
-                    dest_key=key
-                )
+                _copy(prod_s3, dest_bucket, f"{backup_prefix}/{key}", dest_bucket, dest_key=key)
             raise
 
-        # Clean backups
+        # The promotion is done; a failed cleanup must not turn it into an
+        # error. Leftovers expire through the _deploy_backups/ lifecycle rule.
         for key in source_keys:
-            request.app.boto_manager.delete_s3_objects(
-                dest_bucket, 
-                f"{backup_prefix}/{key}", 
-                config=config
-            )
+            try:
+                prod_s3.delete_object(Bucket=dest_bucket, Key=f"{backup_prefix}/{key}")
+            except Exception as ex:
+                logger.warning(f"Could not delete promotion backup {backup_prefix}/{key}: {ex}")
 
- 
+        logger.info(f"PROD_PROMOTION done deploy_id={deploy_id} actor={actor}")
+        return {"deploy_id": deploy_id, "source_versions": source_versions}
 
     except Exception as ex:
-        logger.exception(f"Error promoting data to production: {ex}")
+        logger.exception(f"Error promoting data to production (deploy_id={deploy_id} actor={actor}): {ex}")
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             f"Error promoting data to production from {source_bucket} to {dest_bucket} {ex}.",
