@@ -138,6 +138,23 @@ ADMIN_LOGINS=alice:123,bob:456
 
 Except that, don't use `123` or `456` as the password.
 
+### S3 credentials
+
+The service reads and writes the data bucket (and, in staging, assumes the prod
+promotion role) with the access keys in `S3_AWS_ACCESS_KEY_ID` /
+`S3_AWS_SECRET_ACCESS_KEY`. If both are empty, boto3 falls back to its default
+credential chain, for example an IAM role attached to the pod's service account.
+
+**TODO:** move the AWS deployments from the static keys of the gearbox bot user to
+the IAM role of the `gearbox-sa` service account (IRSA). The support is in
+cloud-automation (`gen3 kube-setup-gearbox-sa`, switched on with
+`"gearbox_irsa": "true"` in the manifest `global` block) and is currently **off**
+(`"gearbox_irsa": "false"`) everywhere, so the keys are still in use. Before
+switching it on: try it on dev, then point the trust policy of the prod promotion
+role at the dev role (`staging_promotion_principal_arn`), and only then delete the
+bot user's access keys. Not applicable to deployments outside AWS (for example
+OpenShift): those keep the static keys.
+
 ## Extending DB
 `python -m venv env`
 
