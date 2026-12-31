@@ -51,20 +51,20 @@ async def create_value(session: Session, value: ValueCreate) -> ValueSchema:
     await session.commit() 
     return new_value
 
-async def update_value(session: Session, value: ValueSchema) -> ValueSchema:
-    value_in = await value_crud.get(db=session, id=value.id)
+async def update_value(session: Session, value: dict, value_id: int) -> ValueSchema:
+    value_in = await value_crud.get(db=session, id=value_id)
+    if not value_in:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Value for id: {value_id} not found for update.") 
 
     # if not-numeric and the value-string has changed, validate 
     # to ensure a duplicate value-string is not being created in the update
-    if not value_in.is_numeric and value_in.value_string != value.value_string:
-        existing_value = get_value_by_value_string(session=session, value_string=value_in.value_string)
-        if existing_value.id != value_in.id:
-            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Error value-string {value_in.value_string} already exists with id = {existing_value.id}.")
+    new_value_string = value.get('value_string', value_in.value_string)
+    if not value_in.is_numeric and value_in.value_string != new_value_string:
+        existing_value = await get_value_by_value_string(session=session, value_string=new_value_string)
+        if existing_value:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Error value-string {new_value_string} already exists with id = {existing_value.id}.")
 
-    if value_in:
-        upd_value = await value_crud.update(db=session, db_obj=value_in, obj_in=value)
-    else:
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Value for id: {value.id} not found for update.") 
+    upd_value = await value_crud.update(db=session, db_obj=value_in, obj_in=value)
     await session.commit() 
     return upd_value
 
