@@ -203,7 +203,7 @@ async def get_match_form(session:Session)-> MatchForm:
 
                 F.append(criterion_dict)
 
-        match_form = {"groups": G, "fields": F}
+    match_form = {"groups": G, "fields": F}
 
     return match_form
 
