@@ -75,3 +75,42 @@ def test_get_value(setup_database, client):
     fake_jwt = "1.2.3"
     resp = client.get("/value/1", headers={"Authorization": f"bearer {fake_jwt}"})
     assert resp.status_code == 200
+
+@pytest.mark.asyncio
+def test_update_value(setup_database, client):
+    """
+    Test that a value can be updated, but not to a value_string that already exists
+    """
+    headers = {"Authorization": "bearer 1.2.3"}
+    value_string = 'PYTEST UPDATE VALUE TEST' + str(random.randint(0,9999))
+    data = {
+        "description": value_string,
+        "is_numeric": False,
+        "value_string": value_string,
+        "unit_name": "TEST_NEW_UNIT_NAME",
+        "operator": "eq",
+        "active": True
+    }
+    resp = client.post("/value", json=data, headers=headers)
+    resp.raise_for_status()
+    value_id = resp.json()['id']
+
+    resp = client.post(f"/update-value/{value_id}", json={"value_string": value_string + " NEW"}, headers=headers)
+    resp.raise_for_status()
+    assert resp.json()['id'] == value_id
+    assert resp.json()['value_string'] == value_string + " NEW"
+    assert resp.json()['description'] == value_string
+
+    resp = client.post(f"/update-value/{value_id}", json={"value_string": "Yes"}, headers=headers)
+    assert resp.status_code == HTTP_500_INTERNAL_SERVER_ERROR
+
+    resp = client.get(f"/value/{value_id}", headers=headers)
+    assert resp.json()['value_string'] == value_string + " NEW"
+
+@pytest.mark.asyncio
+def test_update_value_not_found(setup_database, client):
+    """
+    Test that updating a value that does not exist returns an error
+    """
+    resp = client.post("/update-value/99999999", json={"active": False}, headers={"Authorization": "bearer 1.2.3"})
+    assert resp.status_code == HTTP_500_INTERNAL_SERVER_ERROR
