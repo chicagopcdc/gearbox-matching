@@ -175,7 +175,11 @@ async def get_match_form(session:Session)-> MatchForm:
                             }
                             critlookup[tb.id] = critdict
 
-                    if len(pathlist) == 2 or len(critlookup) == 1 or len(critlookup) == 2:
+                    # update() marks every node of the paths when the rule is an 'OR'
+                    all_or = bool(pathlist) and all(
+                        '-OR-' in node for path in pathlist for node in path.split('.'))
+
+                    if all_or or len(pathlist) == 2 or len(critlookup) == 1 or len(critlookup) == 2:
                         critlist = []
                         for crit_key in critlookup:
                             if critlookup[crit_key]:
@@ -183,7 +187,7 @@ async def get_match_form(session:Session)-> MatchForm:
 
 
                         m = re.search("OR", str(pathlist))
-                        if m and len(pathlist) == 1:
+                        if all_or or (m and len(pathlist) == 1):
                             path_tree = {
                                 "operator": "OR",
                                 "criteria": critlist 
@@ -240,7 +244,8 @@ async def update(match_form:MatchFormUpdate, session:Session):
             for show_if_criterion in show_if_criteria:
                 show_if_path_count += 1
                 triggered_by_id += 1
-                path_ids.append(triggered_by_id)
+                # explicit operator format, see doc/eligibility-criteria-transform.md
+                path_ids.append(f"{triggered_by_id}-OR-1" if field.showIf.operator == 'OR' else triggered_by_id)
                 tb_row['id'] = triggered_by_id
                 tb_row['display_rules_id'] = display_rules_id   
                 tb_row['criterion_id'] = show_if_criterion.id
