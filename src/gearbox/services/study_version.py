@@ -297,13 +297,11 @@ async def publish_study_version(session: Session, request: Request, study_versio
             publish_warnings.append(PublishStudyMessage(message=msg, details=details))
             logger.warning(f"{msg}: {[(x.criterion.code, x.value.value_string) for x in unused_echc_in_logic]}")
         
-        if publish_errors:
-            raise_and_return(publish_errors=publish_errors, publish_warnings=publish_warnings)
-        # Only return warnings if ignore_warnings param is false
-        if publish_warnings and not ignore_warnings:
-            raise_and_return(publish_errors=publish_errors, publish_warnings=publish_warnings)
-
     # -- Warnings end
+
+    # Errors always block publishing, warnings are only collected when they are not ignored
+    if publish_errors or publish_warnings:
+        raise_and_return(publish_errors=publish_errors, publish_warnings=publish_warnings)
 
     # ---- STEPS TO PUBLISH ---
     # update study to active
