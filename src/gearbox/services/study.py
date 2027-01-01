@@ -96,7 +96,10 @@ async def get_studies_to_update(existing_studies: list[Study], refresh_studies: 
                         'description': x.description,
                         'links': [
                             {'name':y.name,'href':y.href} 
-                            for y in sorted(x.links, key=lambda x: x.href)
+                            for y in sorted(
+                                filter(lambda l: l.active == True, x.links),
+                                key=lambda x: x.href
+                                )
                         ],
                         'sites': [
                             {'name':z.site.name, 
@@ -193,22 +196,24 @@ async def update_studies(session: Session, request:Request, updates: StudyUpdate
     study_codes_to_update = await get_studies_to_update(existing_studies=existing_studies, refresh_studies=updates.studies)
     study_ids_reset_to_active = []
 
-    # Reset active to false for all rows in all study-related tables
-    # For incoming studies from the same source
-    await study_crud.set_active_all_rows(db=session, active_upd=False, ids=source_study_ids)
-    await site_has_study_crud.set_active_all_rows(db=session, active_upd=False, ids=source_study_ids)
-    await study_link_crud.set_active_all_rows(db=session, active_upd=False, ids=source_study_ids)
-
-    total_studies_existing_not_updated = 0
-    studies_upserted = []
-
+    # Studies without any changes keep their current sites and links
     for study in updates.studies:
         if study.code not in study_codes_to_update:
             study_id = await study_crud.get_study_id_by_code(current_session=session , study_code=study.code)
             if study_id:
                 study_ids_reset_to_active.append(study_id)
-                total_studies_existing_not_updated += 1
-        else:
+    changed_study_ids = [x for x in source_study_ids if x not in study_ids_reset_to_active]
+
+    # Reset active to false for all rows in all study-related tables
+    # For incoming studies from the same source
+    await study_crud.set_active_all_rows(db=session, active_upd=False, ids=source_study_ids)
+    await site_has_study_crud.set_active_all_rows(db=session, active_upd=False, ids=changed_study_ids)
+    await study_link_crud.set_active_all_rows(db=session, active_upd=False, ids=changed_study_ids)
+
+    studies_upserted = []
+
+    for study in updates.studies:
+        if study.code in study_codes_to_update:
             studies_upserted.append(study.code)
             row = {
                 'name':study.name,
@@ -313,8 +318,6 @@ async def update_studies(session: Session, request:Request, updates: StudyUpdate
     # Reset to active all study_ids that were in the incoming updates 
     # but did not have any changes
     await study_crud.set_active_all_rows(db=session, active_upd=True, ids=study_ids_reset_to_active)
-    await site_has_study_crud.set_active_all_rows(db=session, active_upd=True, ids=study_ids_reset_to_active)
-    await study_link_crud.set_active_all_rows(db=session, active_upd=True, ids=study_ids_reset_to_active)
 
     ## Set any 'ACTIVE' study versions to 'INACTIVE' for all inactive studies
     noload = [Study.patients, Study.sites, Study.links, Study.ext_ids, Study.study_versions, Study.study_source] 
@@ -333,7 +336,7 @@ async def update_studies(session: Session, request:Request, updates: StudyUpdate
     # update the front-end json files to reflect study table updates
     await refresh_study_fe_files(session=session, request=request)
 
-    logger.info(f"Refresh completed. Total studies existing no updates: {total_studies_existing_not_updated} Total studies updated: {len(studies_upserted)}")
+    logger.info(f"Refresh completed. Total studies existing no updates: {len(study_ids_reset_to_active)} Total studies updated: {len(studies_upserted)}")
     logger.info(f"Studies updated: {studies_upserted}")
 
     return True
