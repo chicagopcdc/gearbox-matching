@@ -51,7 +51,7 @@ async def lifespan(app: FastAPI):
         logger.error(f"PYDANTIC RESPONSE VALIDATION ERROR: {request.url}: {exc_str}")
         content = {"status_code": 10422, "message": exc_str, "data": None}
         return JSONResponse(
-            content=content, status_code=status.HTTP_422_UNPROCESSABLE_ENTITY
+            content=content, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
         )
 
     @app.exception_handler(RequestValidationError)
@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
         logger.error(f"PYDANTIC REQUEST VALIDATION ERROR: {request.url}: {exc_str}")
         content = {"status_code": 10422, "message": exc_str, "data": None}
         return JSONResponse(
-            content=content, status_code=status.HTTP_422_UNPROCESSABLE_ENTITY
+            content=content, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
         )
 
     @app.exception_handler(ValidationError)
@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI):
             "data": None,
         }
         return JSONResponse(
-            content=content, status_code=status.HTTP_422_UNPROCESSABLE_ENTITY
+            content=content, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
         )
     
     app.async_client = httpx.AsyncClient()
