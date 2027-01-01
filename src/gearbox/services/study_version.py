@@ -80,7 +80,7 @@ def raise_and_return(publish_errors: List=None, publish_warnings: List=None):
     errors_warnings = {"publish_errors": [x.to_dict() for x in publish_errors] if publish_errors else None, 
                            "publish_warnings": [x.to_dict() for x in publish_warnings] if publish_warnings else None} 
     if publish_errors:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, errors_warnings)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, errors_warnings)
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, errors_warnings)
 

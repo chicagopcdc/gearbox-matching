@@ -120,7 +120,7 @@ async def create_raw_criteria(session: Session, raw_criteria_str: str, user_id: 
     try:
         raw_criteria_mod = RawCriteriaIn.model_validate(json.loads(raw_criteria_str))
     except ValidationError as e:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Raw-criteria schema validation failed: {e}")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Raw-criteria schema validation failed: {e}")
 
     # Get the study_id for the study based on the id in the raw criteria json
     ext_id = raw_criteria_mod.nct
